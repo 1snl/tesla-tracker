@@ -39,7 +39,14 @@ function matchesFilters(row, filters) {
         && (!filters.yearMin || (Number.isFinite(row.year) && row.year >= Number(filters.yearMin)))
         && (!filters.yearMax || (Number.isFinite(row.year) && row.year <= Number(filters.yearMax)))
         && (!filters.color || row.color === filters.color)
-        && (!filters.mileage || (Number.isFinite(row.mileage) && row.mileage <= Number(filters.mileage)));
+        && (!filters.mileage || (Number.isFinite(row.mileage) && row.mileage <= Number(filters.mileage)))
+        && (!filters.priceMin || (Number.isFinite(row.price) && row.price >= Number(filters.priceMin)))
+        && (!filters.priceMax || (Number.isFinite(row.price) && row.price <= Number(filters.priceMax)));
+}
+
+function usesDetailedHistory(filters) {
+    return Boolean(filters.yearMin || filters.yearMax || filters.color || filters.mileage
+        || filters.priceMin || filters.priceMax);
 }
 
 function timelinePrediction(dates, prices) {
@@ -60,7 +67,7 @@ function timelinePrediction(dates, prices) {
 
 function filteredTimeline(data, history, filters) {
     const keys = ['price_trends', 'price_prediction', 'supply_trend'];
-    if (!filters.yearMin && !filters.yearMax && !filters.color && !filters.mileage) {
+    if (!usesDetailedHistory(filters)) {
         const model = 'Tesla ' + filters.model;
         return Object.fromEntries(keys.map(key => [key, data[key]?.[model] ? {[model]: data[key][model]} : {}]));
     }
@@ -69,7 +76,7 @@ function filteredTimeline(data, history, filters) {
     const byModel = new Map();
     for (const date of allDates) {
         for (const [model, price, year, color, mileage] of history[date]) {
-            if (!matchesFilters({model, year, color: color?.trim() || 'Okänd',
+            if (!matchesFilters({model, year, price, color: color?.trim() || 'Okänd',
                 mileage: mileage === null ? null : mileage / 10}, filters)) continue;
             if (!byModel.has(model)) byModel.set(model, new Map());
             const days = byModel.get(model);
@@ -119,7 +126,7 @@ function buildFilteredData(data, rows, history, filters) {
     };
     const scatter_all = data.scatter_all.filter(point => matchesFilters({
         model: point.model.replace(/^Tesla /, ''), year: point.year,
-        color: point.color?.trim() || 'Okänd', mileage: point.x,
+        color: point.color?.trim() || 'Okänd', mileage: point.x, price: point.y,
     }, filters));
     const scatter = Object.fromEntries(groupRows(scatter_all, row => row.model));
     const averages = {}, depreciation = {}, battery_range = {}, market_stats = {};
@@ -254,6 +261,8 @@ function setupDashboardFilters(baseData, renderDashboard) {
         yearMax: document.getElementById('filter-year-max'),
         color: document.getElementById('filter-color'),
         mileage: document.getElementById('filter-mileage'),
+        priceMin: document.getElementById('filter-price-min'),
+        priceMax: document.getElementById('filter-price-max'),
     };
     const names = field => [...new Set(rows.map(row => row[field]).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, 'sv'));
@@ -285,13 +294,23 @@ function setupDashboardFilters(baseData, renderDashboard) {
     let history;
     let renderEvents = new AbortController();
     let selection = 0;
+    let priceTimer;
     const openRadars = new Set();
     async function applyFilters() {
+        clearTimeout(priceTimer);
         const request = ++selection;
         constrainYears();
         const filters = Object.fromEntries(Object.entries(selectors).map(([key, select]) => [key, select.value]));
+        const invalidPrice = !selectors.priceMin.validity.valid || !selectors.priceMax.validity.valid;
+        const reversedPrice = filters.priceMin && filters.priceMax && Number(filters.priceMin) > Number(filters.priceMax);
+        if (invalidPrice || reversedPrice) {
+            filterStatus.hidden = false;
+            filterStatus.textContent = invalidPrice ? 'Ange pris i hela kronor, minst 0.'
+                : 'Pris från får inte vara högre än pris till.';
+            return;
+        }
         const filtered = Object.values(filters).some(Boolean);
-        const limitedHistory = Boolean(filters.yearMin || filters.yearMax || filters.color || filters.mileage);
+        const limitedHistory = usesDetailedHistory(filters);
         if (limitedHistory) history ||= readFilterHistory(baseData.filter_history).catch(() => ({}));
         const snapshots = limitedHistory ? await history : {};
         if (request !== selection) return;
@@ -324,6 +343,12 @@ function setupDashboardFilters(baseData, renderDashboard) {
         if (filtered) showEmptyFilteredResults(results, data);
     }
 
-    for (const select of Object.values(selectors)) select.addEventListener('change', applyFilters);
+    for (const control of Object.values(selectors)) control.addEventListener('change', applyFilters);
+    for (const input of [selectors.priceMin, selectors.priceMax]) {
+        input.addEventListener('input', () => {
+            clearTimeout(priceTimer);
+            priceTimer = setTimeout(applyFilters, 220);
+        });
+    }
     renderDashboard(baseData, renderEvents.signal, openRadars);
 }
