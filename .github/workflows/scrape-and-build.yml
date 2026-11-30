@@ -1,6 +1,12 @@
 name: Scrape & Build
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scrapers/**'
+      - 'templates/**'
+      - '.github/workflows/scrape-and-build.yml'
   schedule:
     - cron: '0 6 * * *' # Varje dag kl 06:00 UTC
   workflow_dispatch: # Manuell körning
