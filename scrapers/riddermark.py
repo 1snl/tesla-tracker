@@ -12,6 +12,8 @@ SITE_URL = "https://www.riddermarkbil.se"
 SEARCH_PATH = "/kopa-bil/"
 PAGE_LIMIT = 40
 PAGE_DELAY = 1.5
+# These are the options exposed by Riddermark's public Färg menu.
+SEARCH_COLORS = ("vit", "svart", "grå", "beige", "röd", "gul", "grön", "blå")
 
 
 class InventoryPage(HTMLParser):
@@ -58,24 +60,53 @@ class InventoryPage(HTMLParser):
 class RiddermarkScraper(BaseScraper):
     name = "riddermarkbil.se"
 
-    def _fetch_page(self, session, page_number):
+    def _fetch_page(self, session, page_number, color=None):
+        params = {"brands": "tesla", "forSale": "true", "incoming": "false", "page": page_number}
+        if color is not None:
+            params["carColors"] = color
         response = session.get(
             SITE_URL + SEARCH_PATH,
-            params={
-                "brands": "tesla",
-                "forSale": "true",
-                "incoming": "false",
-                "page": page_number,
-            },
+            params=params,
             timeout=(10, 25),
         )
         response.raise_for_status()
         page = InventoryPage(response.text)
         data = json.loads("".join(page.inventory))
+        if color is not None and data.get("query", {}).get("carColors") != color:
+            raise ValueError("Riddermark did not apply the color filter")
         listings = data["props"]["pageProps"]["carsJson"]
         if not isinstance(listings, list):
             raise ValueError("Unexpected Riddermark inventory format")
         return page, listings
+
+    def _assign_colors(self, session, cars):
+        if not cars:
+            return
+        assignments = {}
+        for color in SEARCH_COLORS:
+            ids = set()
+            last_page = 1
+            for page_number in range(1, PAGE_LIMIT + 1):
+                time.sleep(PAGE_DELAY)
+                try:
+                    page, listings = self._fetch_page(session, page_number, color)
+                    page_ids = {f"riddermark:{listing['id']}" for listing in listings}
+                except (requests.RequestException, KeyError, ValueError, TypeError, AttributeError) as error:
+                    print(f"  Riddermark: could not finish fetching color {color}: {error}")
+                    break
+                if page_number > 1 and not page_ids.difference(ids):
+                    break
+                ids.update(page_ids)
+                last_page = max(last_page, max(page.page_numbers, default=1))
+                if page_number >= last_page:
+                    break
+            for ad_id in ids.intersection(cars):
+                assignments.setdefault(ad_id, set()).add(color)
+
+        for ad_id, colors in assignments.items():
+            if len(colors) == 1:
+                cars[ad_id]["color"] = next(iter(colors)).capitalize()
+        print(f"  Riddermark: matched a color to {sum(car['color'] is not None for car in cars.values())} listings")
 
     def _convert_listing(self, listing, listing_paths):
         make = listing.get("make")
@@ -151,5 +182,6 @@ class RiddermarkScraper(BaseScraper):
                     self.last_fetch_complete = True
                     break
                 time.sleep(PAGE_DELAY)
+            self._assign_colors(session, cars)
 
         return list(cars.values())

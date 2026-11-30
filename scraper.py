@@ -43,6 +43,9 @@ def save_cars_to_db(cars):
             if source == "wayke.se":
                 # The public search lists fewer fields than the old feed.
                 metadata = [value if value is not None else old for value, old in zip(metadata, row[1:])]
+            elif source == "riddermarkbil.se" and metadata[0] is None:
+                # Keep previously verified colors if a color page is unavailable.
+                metadata[0] = row[1]
             cursor.execute("""
                 UPDATE cars SET price = ?, mileage = ?, scraped_at = CURRENT_TIMESTAMP, url = ?,
                     color = ?, towbar = ?, winter_wheels = ?, battery_range = ?,
