@@ -36,7 +36,8 @@ function readFilterRows(data) {
 
 function matchesFilters(row, filters) {
     return (!filters.model || row.model === filters.model)
-        && (!filters.year || row.year === Number(filters.year))
+        && (!filters.yearMin || (Number.isFinite(row.year) && row.year >= Number(filters.yearMin)))
+        && (!filters.yearMax || (Number.isFinite(row.year) && row.year <= Number(filters.yearMax)))
         && (!filters.color || row.color === filters.color)
         && (!filters.mileage || (Number.isFinite(row.mileage) && row.mileage <= Number(filters.mileage)));
 }
@@ -59,7 +60,7 @@ function timelinePrediction(dates, prices) {
 
 function filteredTimeline(data, history, filters) {
     const keys = ['price_trends', 'price_prediction', 'supply_trend'];
-    if (!filters.year && !filters.color && !filters.mileage) {
+    if (!filters.yearMin && !filters.yearMax && !filters.color && !filters.mileage) {
         const model = 'Tesla ' + filters.model;
         return Object.fromEntries(keys.map(key => [key, data[key]?.[model] ? {[model]: data[key][model]} : {}]));
     }
@@ -247,13 +248,20 @@ function setupDashboardFilters(baseData, renderDashboard) {
     const originalResults = results.cloneNode(true);
     const filterStatus = document.getElementById('dashboard-filter-status');
     const number = new Intl.NumberFormat('sv-SE');
-    const selectors = Object.fromEntries(['model', 'year', 'color', 'mileage'].map(key =>
-        [key, document.getElementById('filter-' + key)]));
+    const selectors = {
+        model: document.getElementById('filter-model'),
+        yearMin: document.getElementById('filter-year-min'),
+        yearMax: document.getElementById('filter-year-max'),
+        color: document.getElementById('filter-color'),
+        mileage: document.getElementById('filter-mileage'),
+    };
     const names = field => [...new Set(rows.map(row => row[field]).filter(Boolean))]
         .sort((a, b) => a.localeCompare(b, 'sv'));
+    const years = numericKeys(rows, 'year').reverse();
     const options = {
-        model: names('model'),
-        year: numericKeys(rows, 'year').reverse(),
+        model: ['Model 3', 'Model Y', 'Model S', 'Model X'],
+        yearMin: years,
+        yearMax: years,
         color: names('color'),
         mileage: Array.from({length: 40}, (_, i) => (i + 1) * 1000),
     };
@@ -263,18 +271,35 @@ function setupDashboardFilters(baseData, renderDashboard) {
         }
     }
 
+    function constrainYears() {
+        for (const option of selectors.yearMin.options) {
+            option.disabled = Boolean(option.value && selectors.yearMax.value
+                && Number(option.value) > Number(selectors.yearMax.value));
+        }
+        for (const option of selectors.yearMax.options) {
+            option.disabled = Boolean(option.value && selectors.yearMin.value
+                && Number(option.value) < Number(selectors.yearMin.value));
+        }
+    }
+
     let history;
     let renderEvents = new AbortController();
     let selection = 0;
+    const openRadars = new Set();
     async function applyFilters() {
         const request = ++selection;
+        constrainYears();
         const filters = Object.fromEntries(Object.entries(selectors).map(([key, select]) => [key, select.value]));
         const filtered = Object.values(filters).some(Boolean);
-        const limitedHistory = Boolean(filters.year || filters.color || filters.mileage);
+        const limitedHistory = Boolean(filters.yearMin || filters.yearMax || filters.color || filters.mileage);
         if (limitedHistory) history ||= readFilterHistory(baseData.filter_history).catch(() => ({}));
         const snapshots = limitedHistory ? await history : {};
         if (request !== selection) return;
 
+        for (const radar of results.querySelectorAll('.model-radar')) {
+            if (radar.open) openRadars.add(radar.dataset.model);
+            else openRadars.delete(radar.dataset.model);
+        }
         results.querySelectorAll('canvas').forEach(canvas => Chart.getChart(canvas)?.destroy());
         renderEvents.abort();
         renderEvents = new AbortController();
@@ -295,10 +320,10 @@ function setupDashboardFilters(baseData, renderDashboard) {
         filterStatus.textContent = filtered
             ? number.format(data.summary.total) + ' aktiva bilar matchar urvalet.' + historyNote
             : '';
-        renderDashboard(data, renderEvents.signal);
+        renderDashboard(data, renderEvents.signal, openRadars);
         if (filtered) showEmptyFilteredResults(results, data);
     }
 
     for (const select of Object.values(selectors)) select.addEventListener('change', applyFilters);
-    renderDashboard(baseData, renderEvents.signal);
+    renderDashboard(baseData, renderEvents.signal, openRadars);
 }

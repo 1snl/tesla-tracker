@@ -18,7 +18,10 @@ def save_cars_to_db(cars):
         car_id = car["id"]
         source = car.get("source", "unknown")
 
-        cursor.execute("SELECT price FROM cars WHERE id = ?", (car_id,))
+        cursor.execute("""
+            SELECT price, color, towbar, winter_wheels, battery_range
+            FROM cars WHERE id = ?
+        """, (car_id,))
         row = cursor.fetchone()
 
         if row is None:
@@ -36,24 +39,35 @@ def save_cars_to_db(cars):
             except Exception as e:
                 print(f"  Error inserting {car_id}: {e}")
         else:
-            old_price = row[0]
-            if str(old_price) != str(car["price"]):
-                cursor.execute('''
-                    UPDATE cars SET price = ?, mileage = ?, scraped_at = CURRENT_TIMESTAMP, url = ?,
-                        color = ?, towbar = ?, winter_wheels = ?, battery_range = ? WHERE id = ?
-                ''', (car["price"], car["mileage"], car["url"], car["color"], car["towbar"],
-                      car["winter_wheels"], car["battery_range"], car_id))
-                updated_cars += 1
-            else:
-                cursor.execute('''
-                    UPDATE cars SET mileage = ?, scraped_at = CURRENT_TIMESTAMP, url = ?,
-                        color = ?, towbar = ?, winter_wheels = ?, battery_range = ? WHERE id = ?
-                ''', (car["mileage"], car["url"], car["color"], car["towbar"],
-                      car["winter_wheels"], car["battery_range"], car_id))
+            metadata = [car[field] for field in ("color", "towbar", "winter_wheels", "battery_range")]
+            if source == "wayke.se":
+                # The public search lists fewer fields than the old feed.
+                metadata = [value if value is not None else old for value, old in zip(metadata, row[1:])]
+            cursor.execute("""
+                UPDATE cars SET price = ?, mileage = ?, scraped_at = CURRENT_TIMESTAMP, url = ?,
+                    color = ?, towbar = ?, winter_wheels = ?, battery_range = ?,
+                    status = CASE WHEN source = 'wayke.se' THEN 'active' ELSE status END,
+                    removed_at = CASE WHEN source = 'wayke.se' THEN NULL ELSE removed_at END
+                WHERE id = ?
+            """, (car["price"], car["mileage"], car["url"], *metadata, car_id))
+            updated_cars += str(row[0]) != str(car["price"])
 
     conn.commit()
     conn.close()
     return new_cars_added, updated_cars
+
+
+def archive_stale_wayke_ads():
+    """Keep unverified listings for history without treating them as sold."""
+    conn = get_connection()
+    with conn:
+        changed = conn.execute("""
+            UPDATE cars SET status = 'archived'
+            WHERE source = 'wayke.se' AND status = 'active'
+              AND (scraped_at IS NULL OR scraped_at < datetime('now', '-2 days'))
+        """).rowcount
+    conn.close()
+    return changed
 
 
 def mark_removed_cars(source, seen_ids):
@@ -217,6 +231,8 @@ def save_price_snapshot():
 def main():
     print("Initializing database...")
     init_db()
+    archived = archive_stale_wayke_ads()
+    print(f"[wayke.se] Archived {archived} stale listings without marking them sold.")
 
     for scraper in ALL_SCRAPERS:
         print(f"\n[{scraper.name}] Fetching Tesla listings...")

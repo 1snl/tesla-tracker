@@ -1163,7 +1163,7 @@
         }
         .dashboard-filters {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-template-columns: repeat(5, minmax(0, 1fr));
             gap: 12px;
             margin: 0 0 20px;
             padding: 16px;
@@ -1197,8 +1197,17 @@
             padding: 12px;
             pointer-events: none;
         }
+        .model-radar { align-self: start; }
+        .model-radar summary {
+            cursor: pointer;
+            min-height: 44px;
+            align-content: center;
+        }
+        .model-radar summary .chart-title { display: inline; }
+        .model-radar[open] summary { margin-bottom: 10px; }
         @media (max-width: 650px) {
             .dashboard-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .dashboard-filters .dashboard-filter-model { grid-column: 1 / -1; }
         }
     </style>
 </head>
@@ -1241,8 +1250,9 @@
         {% if analytics_data %}
 
         <div id="dashboard-filters" class="dashboard-filters" role="group" aria-label="Filtrera hela Tesla Tracker">
-            <label>Modell<select id="filter-model"><option value="">Visa alla</option></select></label>
-            <label>Årsmodell<select id="filter-year"><option value="">Visa alla</option></select></label>
+            <label class="dashboard-filter-model">Modell<select id="filter-model"><option value="">Visa alla</option></select></label>
+            <label>Årsmodell från<select id="filter-year-min"><option value="">Visa alla</option></select></label>
+            <label>Årsmodell till<select id="filter-year-max"><option value="">Visa alla</option></select></label>
             <label>Färg<select id="filter-color"><option value="">Visa alla</option></select></label>
             <label>Maxmiltal<select id="filter-mileage"><option value="">Visa alla</option></select></label>
             <p id="dashboard-filter-status" class="dashboard-filter-status" aria-live="polite" hidden></p>
@@ -1529,7 +1539,7 @@
     </div><!-- /page-layout -->
 
     <footer style="width:100%;max-width:1800px;margin-top:60px;padding:32px 20px;border-top:1px solid rgba(255,255,255,0.08);text-align:center;color:#71717a;font-size:0.78rem;line-height:1.8;">
-        <p style="margin:0 0 8px;">Annonsdata från <a href="https://www.carla.se" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Carla</a> och <a href="https://www.riddermarkbil.se/bilar/tesla/" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Riddermark Bil</a>. Äldre data från Wayke kan finnas kvar.</p>
+        <p style="margin:0 0 8px;">Annonskällor: <a href="https://www.carla.se" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Carla</a>, <a href="https://www.riddermarkbil.se/bilar/tesla/" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Riddermark Bil</a> och <a href="https://www.wayke.se/sok/tesla" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Wayke</a>.</p>
         <p style="margin:0;">Byggd med Chart.js &amp; Flask · <a href="https://github.com/klppl" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">GitHub</a></p>
     </footer>
 
@@ -1547,7 +1557,7 @@
             setupDashboardFilters(JSON.parse(rawData), renderDashboard);
         });
 
-        function renderDashboard(analyticsData, signal) {
+        function renderDashboard(analyticsData, signal, openRadars) {
             Chart.defaults.color = '#94a3b8';
             Chart.defaults.font.family = "'Inter', sans-serif";
             Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(30, 41, 59, 0.9)';
@@ -2751,11 +2761,13 @@
                 `;
 
                 // --- Scatter Chart Card ---
-                const scatterCard = document.createElement('div');
-                scatterCard.className = 'chart-card';
+                const scatterCard = document.createElement('details');
+                scatterCard.className = 'chart-card model-radar';
+                scatterCard.dataset.model = modelName;
+                scatterCard.open = openRadars.has(modelName);
                 const scatterId = modelName.replace(/\s+/g, '-');
                 scatterCard.innerHTML = `
-                    <h3 class="chart-title">Fynd-radar (Pris vs Miltal)</h3>
+                    <summary><span class="chart-title">Fynd-radar (pris mot miltal)</span></summary>
                     <p class="chart-subtitle">Nedre vänstra hörnet = Bästa köpet! Klicka på punkter för att öppna annonsen.</p>
                     <div class="year-filters" id="variant-filters-${scatterId}"></div>
                     <div class="year-filters" id="color-filters-${scatterId}"></div>
@@ -3053,6 +3065,9 @@
                             }
                         }
                     }
+                });
+                scatterCard.addEventListener('toggle', () => {
+                    if (scatterCard.open) modelScatterChart.resize();
                 });
 
             }
