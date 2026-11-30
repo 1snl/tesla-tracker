@@ -145,7 +145,7 @@ class RiddermarkScraper(BaseScraper):
             "mileage": mileage_mil * 10,
             "created_at": listing.get("publishedAt"),
             "features": "",
-            "image_url": None,
+            "image_url": listing.get("coverImage"),
             "url": SITE_URL + path,
             "color": None,
             "towbar": "INCLUDED" if towbar is True else None,

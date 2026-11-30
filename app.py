@@ -145,7 +145,7 @@ def get_analytics_data():
 
     # 2. Scatter Data (active cars only) - Price vs Mileage in 'mil'
     cursor.execute('''
-        SELECT model, version, year, price, mileage / 10.0 as mileage_mil, url, source, color
+        SELECT model, version, year, price, mileage / 10.0 as mileage_mil, url, source, color, image_url
         FROM cars
         WHERE price IS NOT NULL AND mileage IS NOT NULL AND {ACTIVE}
     '''.format(ACTIVE=ACTIVE))
@@ -162,6 +162,7 @@ def get_analytics_data():
             "version": row['version'],
             "model": model,
             "url": row['url'],
+            "image": row['image_url'],
             "kr_mil": kr_per_mil,
             "source": row['source'],
             "color": row['color'] or "Okänd",

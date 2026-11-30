@@ -1197,14 +1197,35 @@
             padding: 12px;
             pointer-events: none;
         }
-        .model-radar { align-self: start; }
-        .model-radar summary {
+        .model-radar-filters { margin-bottom: 14px; }
+        .model-radar-filters summary {
             cursor: pointer;
             min-height: 44px;
             align-content: center;
+            color: var(--text-secondary);
         }
-        .model-radar summary .chart-title { display: inline; }
-        .model-radar[open] summary { margin-bottom: 10px; }
+        .model-radar-filters summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+        .model-radar-filters:not([open]) .filters-close,
+        .model-radar-filters[open] .filters-open { display: none; }
+        .model-deals { margin-top: 20px; }
+        .deal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: 12px; }
+        .deal-card {
+            min-width: 0;
+            display: block;
+            overflow: hidden;
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text-primary);
+            background: #202024;
+            text-decoration: none;
+        }
+        a.deal-card:hover, a.deal-card:focus-visible { border-color: #ffd700; }
+        .deal-media { aspect-ratio: 16 / 10; display: grid; place-items: center; background: #19191d; }
+        .deal-media img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+        .deal-media img[hidden] { display: none; }
+        .deal-media span, .deal-meta { color: var(--text-secondary); font-size: 0.85rem; }
+        .deal-copy { padding: 10px 12px; }
+        .deal-copy strong { display: block; overflow-wrap: anywhere; }
         @media (max-width: 650px) {
             .dashboard-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .dashboard-filters .dashboard-filter-model { grid-column: 1 / -1; }
@@ -1687,8 +1708,8 @@
                 return p => (p.y - expected(p)) / std;   // residual z-score
             }
 
-            function findGoldenCar(points) {
-                if (!points || points.length < GOLDEN_MIN_SAMPLE) return null;
+            function findDeals(points) {
+                if (!points || points.length < GOLDEN_MIN_SAMPLE) return [];
                 const valid = points.filter(p => p.year && p.x != null && p.y != null);
 
                 // Group by model + trim so cars are only compared with true peers.
@@ -1698,7 +1719,7 @@
                     (groups[key] || (groups[key] = [])).push(p);
                 });
 
-                let best = null, bestZ = 0;
+                const deals = [];
                 Object.values(groups).forEach(group => {
                     const score = fitGroupScorer(group);
                     if (!score) return;
@@ -1706,13 +1727,67 @@
                         const z = score(p);
                         // A genuine deal sits meaningfully below its peers, but
                         // not so far that it's almost certainly bad data.
-                        if (z <= -GOLDEN_Z_MIN && z >= -GOLDEN_Z_MAX && z < bestZ) {
-                            bestZ = z;
-                            best = p;
-                        }
+                        if (z <= -GOLDEN_Z_MIN && z >= -GOLDEN_Z_MAX) deals.push({point: p, score: z});
                     });
                 });
-                return best;
+                return deals.sort((a, b) => a.score - b.score).map(deal => deal.point);
+            }
+
+            function httpsUrl(value) {
+                if (!value) return null;
+                try {
+                    const url = new URL(value);
+                    return url.protocol === 'https:' ? url.href : null;
+                } catch {
+                    return null;
+                }
+            }
+
+            function renderDealPreviews(container, deals) {
+                const grid = container.querySelector('.deal-grid');
+                const empty = container.querySelector('.deal-empty');
+                empty.hidden = deals.length > 0;
+                grid.replaceChildren();
+                for (const car of deals) {
+                    const link = httpsUrl(car.url);
+                    const card = document.createElement(link ? 'a' : 'article');
+                    card.className = 'deal-card';
+                    if (link) {
+                        card.href = link;
+                        card.target = '_blank';
+                        card.rel = 'noopener noreferrer';
+                    }
+
+                    const media = document.createElement('div');
+                    media.className = 'deal-media';
+                    const fallback = document.createElement('span');
+                    fallback.textContent = 'Annonsbild saknas';
+                    const imageUrl = httpsUrl(car.image);
+                    if (imageUrl) {
+                        const image = document.createElement('img');
+                        image.alt = 'Annonsbild av ' + car.model;
+                        image.loading = 'lazy';
+                        image.addEventListener('error', () => {
+                            image.hidden = true;
+                            fallback.hidden = false;
+                        }, {once: true});
+                        fallback.hidden = true;
+                        image.src = imageUrl;
+                        media.append(image);
+                    }
+                    media.append(fallback);
+
+                    const copy = document.createElement('div');
+                    copy.className = 'deal-copy';
+                    const title = document.createElement('strong');
+                    title.textContent = [car.model, car.version].filter(Boolean).join(' ');
+                    const meta = document.createElement('div');
+                    meta.className = 'deal-meta';
+                    meta.textContent = [car.year, fmtSEK.format(car.x) + ' mil', fmtSEK.format(car.y) + ' kr'].join(' · ');
+                    copy.append(title, meta);
+                    card.append(media, copy);
+                    grid.append(card);
+                }
             }
 
             function goldenDataset(point) {
@@ -2518,7 +2593,7 @@
                             pointHoverBorderColor: color,
                         };
                     });
-                    const golden = goldenDataset(findGoldenCar(points));
+                    const golden = goldenDataset(findDeals(points)[0]);
                     if (golden) datasets.push(golden);
                     return datasets;
                 }
@@ -2761,22 +2836,32 @@
                 `;
 
                 // --- Scatter Chart Card ---
-                const scatterCard = document.createElement('details');
+                const scatterCard = document.createElement('div');
                 scatterCard.className = 'chart-card model-radar';
-                scatterCard.dataset.model = modelName;
-                scatterCard.open = openRadars.has(modelName);
                 const scatterId = modelName.replace(/\s+/g, '-');
                 scatterCard.innerHTML = `
-                    <summary><span class="chart-title">Fynd-radar (pris mot miltal)</span></summary>
+                    <h3 class="chart-title">Fynd-radar (pris mot miltal)</h3>
                     <p class="chart-subtitle">Nedre vänstra hörnet = Bästa köpet! Klicka på punkter för att öppna annonsen.</p>
-                    <div class="year-filters" id="variant-filters-${scatterId}"></div>
-                    <div class="year-filters" id="color-filters-${scatterId}"></div>
-                    <div class="year-filters" id="year-filters-${scatterId}"></div>
-                    <div class="year-filters" id="mileage-filters-${scatterId}"></div>
+                    <details class="model-radar-filters">
+                        <summary><span class="filters-open">Visa filter</span><span class="filters-close">Dölj filter</span></summary>
+                        <div class="year-filters" id="variant-filters-${scatterId}"></div>
+                        <div class="year-filters" id="color-filters-${scatterId}"></div>
+                        <div class="year-filters" id="year-filters-${scatterId}"></div>
+                        <div class="year-filters" id="mileage-filters-${scatterId}"></div>
+                    </details>
                     <div class="chart-container scatter-chart">
                         <canvas id="scatter-chart-${scatterId}"></canvas>
                     </div>
+                    <div class="model-deals">
+                        <h4 class="chart-title">Fynd</h4>
+                        <p class="chart-subtitle deal-empty" hidden>Inga annonser uppfyller fyndkriterierna i urvalet.</p>
+                        <div class="deal-grid"></div>
+                    </div>
                 `;
+                const filterPanel = scatterCard.querySelector('.model-radar-filters');
+                filterPanel.dataset.model = modelName;
+                filterPanel.open = openRadars.has(modelName);
+                const dealPreviews = scatterCard.querySelector('.model-deals');
 
                 row.appendChild(avgCard);
                 row.appendChild(scatterCard);
@@ -2855,7 +2940,7 @@
 
                 const activeModelYears = new Set(sortedYears);
 
-                function buildModelScatterDatasets(data) {
+                function buildModelScatterDatasets(data, deals) {
                     const byYear = {};
                     data.forEach(pt => {
                         const y = pt.year || 'Unknown';
@@ -2873,7 +2958,7 @@
                             pointHoverBorderColor: c,
                         };
                     });
-                    const golden = goldenDataset(findGoldenCar(data));
+                    const golden = goldenDataset(deals[0]);
                     if (golden) ds.push(golden);
                     return ds;
                 }
@@ -3012,15 +3097,18 @@
                         activeModelColors.has(pt.color) &&
                         pt.x <= activeModelMileageMax
                     );
-                    modelScatterChart.data.datasets = buildModelScatterDatasets(filtered);
+                    const deals = findDeals(filtered);
+                    modelScatterChart.data.datasets = buildModelScatterDatasets(filtered, deals);
+                    renderDealPreviews(dealPreviews, deals);
 
                     modelScatterChart.update();
                 }
 
+                const initialDeals = findDeals(scatterData);
                 const ctxScatter = document.getElementById(`scatter-chart-${scatterId}`).getContext('2d');
                 const modelScatterChart = new Chart(ctxScatter, {
                     type: 'scatter',
-                    data: { datasets: buildModelScatterDatasets(scatterData) },
+                    data: { datasets: buildModelScatterDatasets(scatterData, initialDeals) },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
@@ -3066,9 +3154,7 @@
                         }
                     }
                 });
-                scatterCard.addEventListener('toggle', () => {
-                    if (scatterCard.open) modelScatterChart.resize();
-                });
+                renderDealPreviews(dealPreviews, initialDeals);
 
             }
 

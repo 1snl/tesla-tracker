@@ -48,11 +48,12 @@ def save_cars_to_db(cars):
                 metadata[0] = row[1]
             cursor.execute("""
                 UPDATE cars SET price = ?, mileage = ?, scraped_at = CURRENT_TIMESTAMP, url = ?,
+                    image_url = COALESCE(?, image_url),
                     color = ?, towbar = ?, winter_wheels = ?, battery_range = ?,
                     status = CASE WHEN source = 'wayke.se' THEN 'active' ELSE status END,
                     removed_at = CASE WHEN source = 'wayke.se' THEN NULL ELSE removed_at END
                 WHERE id = ?
-            """, (car["price"], car["mileage"], car["url"], *metadata, car_id))
+            """, (car["price"], car["mileage"], car["url"], car.get("image_url"), *metadata, car_id))
             updated_cars += str(row[0]) != str(car["price"])
 
     conn.commit()

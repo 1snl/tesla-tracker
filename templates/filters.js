@@ -296,7 +296,7 @@ function setupDashboardFilters(baseData, renderDashboard) {
         const snapshots = limitedHistory ? await history : {};
         if (request !== selection) return;
 
-        for (const radar of results.querySelectorAll('.model-radar')) {
+        for (const radar of results.querySelectorAll('.model-radar-filters')) {
             if (radar.open) openRadars.add(radar.dataset.model);
             else openRadars.delete(radar.dataset.model);
         }
