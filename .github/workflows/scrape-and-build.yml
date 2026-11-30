@@ -6,11 +6,22 @@ on:
   workflow_dispatch: # Manuell körning
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: tesla-tracker-updates
+  cancel-in-progress: false
 
 jobs:
   scrape-and-build:
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -80,7 +91,7 @@ jobs:
             mv /tmp/new-entry.txt public/log.txt
           fi
 
-      - name: Commit static site to main
+      - name: Commit static site to the default branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -102,3 +113,22 @@ jobs:
           git -C "$tmp" push -q --force \
             "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
           rm -rf "$tmp"
+
+      - name: Package static site for GitHub Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: public/
+
+  deploy:
+    needs: scrape-and-build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: publish
+        uses: actions/deploy-pages@v4
