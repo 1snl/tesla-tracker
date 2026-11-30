@@ -46,6 +46,12 @@ def init_db():
             PRIMARY KEY (date, model)
         )
     ''')
+    cursor.execute('''
+        CREATE TABLE IF NOT EXISTS listing_snapshots (
+            date TEXT PRIMARY KEY,
+            entries TEXT NOT NULL
+        )
+    ''')
 
     # Add columns if they don't exist (for existing databases)
     new_cols = [

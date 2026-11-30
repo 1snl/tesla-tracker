@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 from database import get_connection, init_db
 from scrapers import ALL_SCRAPERS
@@ -184,14 +185,14 @@ def save_price_snapshot():
     # the (date, model) primary key.
     today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
     cursor.execute('''
-        SELECT model, price FROM cars
+        SELECT model, price, year, color, mileage FROM cars
         WHERE status = 'active' AND price IS NOT NULL
           AND COALESCE(is_duplicate, 0) = 0
         ORDER BY model, price
     ''')
     rows = cursor.fetchall()
     by_model = {}
-    for model, price in rows:
+    for model, price, *_ in rows:
         by_model.setdefault(model, []).append(price)
 
     for model, prices in by_model.items():
@@ -204,6 +205,11 @@ def save_price_snapshot():
             VALUES (?, ?, ?, ?, ?)
         ''', (today, model, avg_price, median_price, len(prices)))
 
+    cursor.execute(
+        "INSERT OR REPLACE INTO listing_snapshots (date, entries) VALUES (?, ?)",
+        (today, json.dumps(rows, separators=(",", ":"))),
+    )
+    cursor.execute("DELETE FROM listing_snapshots WHERE date < date(?, '-89 days')", (today,))
     conn.commit()
     conn.close()
 

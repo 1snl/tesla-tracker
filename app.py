@@ -3,7 +3,10 @@ import sqlite3
 import os
 import argparse
 import logging
-from datetime import datetime
+import base64
+import gzip
+import json
+from datetime import datetime, timezone
 from database import init_db
 
 # Each analytics section is wrapped in try/except so one failing query (schema
@@ -480,6 +483,27 @@ def get_analytics_data():
             analytics["battery_range"][model]["counts"].append(row['cnt'])
     except Exception:
         logger.exception("Analytics section failed — skipping (see traceback for which)")
+
+    # Compact rows used by the static page to recalculate the filtered view.
+    # Only recent listings need their URL and description for the flow lists.
+    cursor.execute(f"""
+        SELECT model, year, color, mileage / 10.0, price, source,
+               ({ACTIVE}), substr(first_seen, 1, 10), removed_at, substr(created_at, 1, 10),
+               CASE WHEN first_seen >= date('now', '-7 days') OR removed_at >= date('now', '-7 days')
+                    THEN url END,
+               CASE WHEN first_seen >= date('now', '-7 days') OR removed_at >= date('now', '-7 days')
+                    THEN version END,
+               towbar, winter_wheels, battery_range
+        FROM cars
+        """)
+    analytics["filter_rows"] = [tuple(row) for row in cursor]
+    cursor.execute("SELECT date, entries FROM listing_snapshots ORDER BY date")
+    history = {row["date"]: json.loads(row["entries"]) for row in cursor}
+    analytics["filter_history"] = base64.b64encode(gzip.compress(
+        json.dumps(history, separators=(",", ":")).encode("utf-8"),
+        mtime=0,
+    )).decode("ascii")
+    analytics["filter_date"] = datetime.now(timezone.utc).date().isoformat()
 
     conn.close()
     return analytics
