@@ -1579,7 +1579,22 @@
     </div><!-- /page-layout -->
 
     <footer style="width:100%;max-width:1800px;margin-top:60px;padding:32px 20px;border-top:1px solid rgba(255,255,255,0.08);text-align:center;color:#71717a;font-size:0.78rem;line-height:1.8;">
-        <p style="margin:0 0 8px;">Annonskällor: <a href="https://www.carla.se" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Carla</a>, <a href="https://www.riddermarkbil.se/bilar/tesla/" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Riddermark Bil</a> och <a href="https://www.wayke.se/sok/tesla" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">Wayke</a>.</p>
+        {% set source_links = {
+            'carla.se': ('Carla', 'https://www.carla.se'),
+            'riddermarkbil.se': ('Riddermark Bil', 'https://www.riddermarkbil.se/bilar/tesla/'),
+            'wayke.se': ('Wayke', 'https://www.wayke.se/sok/tesla'),
+            'kvd.se': ('Kvdbil', 'https://www.kvd.se/begagnade-bilar/tesla'),
+            'bilia.se': ('Bilia', 'https://www.bilia.se/bilar/sok-bil/tesla/'),
+            'kamux.se': ('Kamux', 'https://www.kamux.se/cars/tesla')
+        } %}
+        {% if analytics_data.summary and analytics_data.summary.by_source %}
+        <p style="margin:0 0 8px;">Aktiva annonskällor:
+            {% for source in analytics_data.summary.by_source %}
+                {% set link = source_links.get(source) %}
+                {% if link %}<a href="{{ link[1] }}" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">{{ link[0] }}</a>{% else %}{{ source }}{% endif %}{{ ", " if not loop.last else "." }}
+            {% endfor %}
+        </p>
+        {% endif %}
         <p style="margin:0;">Byggd med Chart.js &amp; Flask · <a href="https://github.com/klppl" target="_blank" rel="noopener" style="color:#a1a1aa;text-decoration:underline;">GitHub</a></p>
     </footer>
 
