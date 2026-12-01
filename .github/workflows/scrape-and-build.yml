@@ -11,7 +11,8 @@ on:
       - 'scraper.py'
       - '.github/workflows/scrape-and-build.yml'
   schedule:
-    - cron: '0 6 * * *' # Varje dag kl 06:00 UTC
+    - cron: '17 7 * * *'
+      timezone: Europe/Stockholm
   workflow_dispatch: # Manuell körning
 
 permissions:

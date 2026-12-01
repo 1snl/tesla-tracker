@@ -7,6 +7,7 @@ import base64
 import gzip
 import json
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from database import init_db
 
 # Each analytics section is wrapped in try/except so one failing query (schema
@@ -68,19 +69,15 @@ def get_analytics_data():
     for row in cursor.fetchall():
         analytics["summary"]["by_source"][row["source"]] = row["cnt"]
 
-    # Last updated timestamp — use most recent of: snapshot date, car added, car removed
-    cursor.execute('''
-        SELECT MAX(ts) FROM (
-            SELECT MAX(date) as ts FROM price_snapshots
-            UNION ALL
-            SELECT MAX(created_at) as ts FROM cars
-            UNION ALL
-            SELECT MAX(removed_at) as ts FROM cars WHERE removed_at IS NOT NULL
-        )
-    ''')
-    last_row = cursor.fetchone()
-    if last_row and last_row[0]:
-        analytics["summary"]["last_updated"] = last_row[0]
+    # SQLite writes scraped_at in UTC whenever a listing is fetched. If every
+    # source fails, unchanged rows keep the previous successful fetch time.
+    last_scrape = cursor.execute("SELECT MAX(scraped_at) FROM cars").fetchone()[0]
+    if last_scrape:
+        scraped_at = datetime.fromisoformat(last_scrape)
+        if scraped_at.tzinfo is None:
+            scraped_at = scraped_at.replace(tzinfo=timezone.utc)
+        stockholm_time = scraped_at.astimezone(ZoneInfo("Europe/Stockholm"))
+        analytics["summary"]["last_updated"] = stockholm_time.isoformat(timespec="minutes")
 
     # Quick stats for hero section
     cursor.execute('''
