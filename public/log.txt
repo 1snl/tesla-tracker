@@ -1,3 +1,46 @@
+=== 2026-12-04 15:03 UTC ===
+
+--- Scraper ---
+Initializing database...
+[wayke.se] Archived 0 stale listings without marking them sold.
+
+[carla.se] Fetching Tesla listings...
+[carla.se] Fetched 140 cars.
+[carla.se] Added 8 new, updated 1 prices.
+[carla.se] Marked 5 cars as removed/sold.
+
+[wayke.se] Fetching Tesla listings...
+[wayke.se] Error: 403 Client Error: Forbidden for url: https://www.wayke.se/sok/tesla — skipping removal reconciliation.
+
+[riddermarkbil.se] Fetching Tesla listings...
+  Riddermark: matched a color to 432 listings
+[riddermarkbil.se] Fetched 432 cars.
+[riddermarkbil.se] Added 8 new, updated 4 prices.
+[riddermarkbil.se] Marked 20 cars as removed/sold.
+
+[kvd.se] Fetching Tesla listings...
+[kvd.se] Fetched 1 cars.
+[kvd.se] Added 0 new, updated 0 prices.
+[kvd.se] Marked 0 cars as removed/sold.
+
+[bilia.se] Fetching Tesla listings...
+[bilia.se] Fetched 9 cars.
+[bilia.se] Added 3 new, updated 1 prices.
+[bilia.se] Marked 0 cars as removed/sold.
+
+[kamux.se] Fetching Tesla listings...
+[kamux.se] Fetched 31 cars.
+[kamux.se] Added 4 new, updated 4 prices.
+[kamux.se] Marked 0 cars as removed/sold.
+
+Flagged 9 cross-source duplicate listings.
+Price snapshot saved.
+
+--- Static build ---
+Statisk sida genererad: /home/runner/work/tesla-tracker/tesla-tracker/public/index.html
+  Storlek: 1,680,525 bytes
+
+
 === 2026-12-03 07:49 UTC ===
 
 --- Scraper ---
